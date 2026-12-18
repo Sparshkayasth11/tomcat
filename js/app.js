@@ -3790,10 +3790,12 @@ function examRenderMentorHod(records, role, enabled) {
     }).join('');
 }
 
-function examRenderSemesterConfig(config) {
+function examRenderSemesterConfig(config, disabled) {
     $('examSemesterToggles').innerHTML = SEMS.map(sem =>
         '<label class="inline-flex items-center gap-2 rounded border border-purple-200 bg-white px-3 py-2 text-sm font-semibold text-purple-900">' +
-        '<input type="checkbox" data-exam-sem-toggle="' + sem + '" ' + (config[sem] === true ? 'checked' : '') +
+        '<input type="checkbox" class="exam-semester-switch" role="switch" aria-label="Enable Semester ' + sem +
+        '" aria-checked="' + (config[sem] === true ? 'true' : 'false') + '" data-exam-sem-toggle="' + sem + '" ' +
+        (config[sem] === true ? 'checked ' : '') + (disabled ? 'disabled ' : '') +
         '> Semester ' + sem + ' <span class="text-xs text-gray-500">' + (config[sem] === true ? 'Enabled' : 'Disabled') +
         '</span></label>'
     ).join('');
@@ -3823,6 +3825,12 @@ async function showExamWorkflow(force) {
     $('examExportButton').classList.toggle('hidden', student);
     $('examSubjectSelect').classList.add('hidden');
     $('examSemSelect').classList.toggle('hidden', student);
+    if (isHodAdmin()) {
+        examRenderSemesterConfig(examWorkflowConfig, true);
+    }
+    $('examStatusSummary').textContent = 'Loading semester status…';
+    $('examStudentList').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
+    $('examStudentStatus').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
     const help = $('examWorkflowHelp');
     help.textContent = student
         ? 'Track each subject and the current approval stage of your exam form.'
@@ -3854,7 +3862,7 @@ async function showExamWorkflow(force) {
         const requestedSem = student
             ? String(studentDetails.Sem || studentDetails.semester || studentDetails.sem || currentUser.semester || '1').replace(/\D/g, '')
             : ($('examSemSelect').value || String(currentUser.semester || '1'));
-        const response = await apiCall('getExamFormStatus', {
+        const response = await apiCall('getExamFormData', {
             sem: requestedSem || '1'
         });
         if (requestId !== examWorkflowRequestId) return;
@@ -3888,7 +3896,7 @@ async function showExamWorkflow(force) {
                     ' · HOD: ' + esc(examBool(record.HodForwarded) ? 'Forwarded' : 'Pending') + '</p></article>'
                 ).join('') : '<p class="text-sm text-gray-500">No exam subjects are currently listed for your semester.</p>');
         } else {
-            examRenderSemesterConfig(examWorkflowConfig);
+            examRenderSemesterConfig(examWorkflowConfig, false);
             const canMentor = role === 'FACULTY' && mentorSems.map(String).indexOf(sem) >= 0;
             let html = '';
             if (canMentor) html += '<h3 class="mb-3 text-lg font-bold">Mentor review</h3>' +
@@ -3918,18 +3926,22 @@ async function showExamWorkflow(force) {
 }
 
 async function saveExamChange(action, payload, button) {
+    const requestId = examWorkflowRequestId;
+    const semester = String(payload.sem || payload.semester || '');
     if (button) button.disabled = true;
     examToast('Saving to Google Sheets…', 'info');
     try {
         const response = await apiCall(action, payload);
         assertMutationSucceeded(response);
+        if (requestId !== examWorkflowRequestId || semester !== String($('examSemSelect').value)) return;
         examToast('Saved to Google Sheets.', 'success');
         await showExamWorkflow(true);
     } catch (error) {
+        if (requestId !== examWorkflowRequestId || semester !== String($('examSemSelect').value)) return;
         examToast(error.message, 'error');
         if (button) button.disabled = false;
         await showExamWorkflow(true);
-        showError('Could not save exam form status: ' + error.message);
+        showError('Could not save exam form status (' + action + ', semester ' + semester + '): ' + error.message);
     }
 }
 
@@ -3996,7 +4008,7 @@ $('examStageFilters').addEventListener('click', event => {
 });
 $('examStudentList').addEventListener('change', event => {
     const input = event.target.closest('[data-exam-field]');
-    if (input) return saveExamChange('setExamFacultyStatus', {
+    if (input) return saveExamChange('updateExamFormForward', {
         sem: $('examSemSelect').value,
         enrollment: input.dataset.examEnrollment,
         subjectCode: input.dataset.examCode,
@@ -4008,7 +4020,7 @@ $('examStudentList').addEventListener('click', event => {
     const button = event.target.closest('.exam-form-action');
     if (!button) return;
     event.preventDefault();
-    const action = button.dataset.action === 'hod' ? 'forwardExamFormHod' : 'lockExamForm';
+    const action = button.dataset.action === 'hod' ? 'forwardByHod' : 'forwardByMentor';
     saveExamChange(action, {
         sem: $('examSemSelect').value,
         enrollment: button.dataset.enrollment
@@ -4017,7 +4029,8 @@ $('examStudentList').addEventListener('click', event => {
 $('examSemesterToggles').addEventListener('change', event => {
     const input = event.target.closest('[data-exam-sem-toggle]');
     if (!input) return;
-    saveExamChange('setExamSemester', { sem: input.dataset.examSemToggle, enabled: input.checked }, input);
+    input.setAttribute('aria-checked', input.checked ? 'true' : 'false');
+    saveExamChange('saveExamFormConfig', { sem: input.dataset.examSemToggle, enabled: input.checked }, input);
 });
 
 const examWorkflowHideViews = hideAllViews;

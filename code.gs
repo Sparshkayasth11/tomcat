@@ -114,6 +114,7 @@ function doPost(e) {
 }
 
 function handleRequest_(e, method) {
+  let action = '';
   try {
     const params = (e && e.parameter) || {};
     let body = {};
@@ -150,7 +151,7 @@ function handleRequest_(e, method) {
     }
 
     const data = Object.assign({}, params, body, nested);
-    const action = String(data.action || params.action || '').trim();
+    action = String(data.action || params.action || '').trim();
 
     if (!action || action === 'status' || action === 'ping') {
       return sendJson_({
@@ -163,7 +164,7 @@ function handleRequest_(e, method) {
 
     if (PUBLIC_READ_ACTIONS.indexOf(action) !== -1) {
       const publicOutput = dispatchAction_(action, data, null);
-      return sendJson_(publicOutput);
+      return sendJson_(Object.assign({ action: action }, publicOutput));
     }
 
     const token = String(data.token || params.token || body.token || nested.token || '').trim();
@@ -171,16 +172,18 @@ function handleRequest_(e, method) {
 
     if (COURSE_ACTIONS.indexOf(action) !== -1) {
       const courseOutput = handleCourseAction_(action, e, session);
-      return sendJson_(courseOutput);
+      return sendJson_(Object.assign({ action: action }, courseOutput));
     }
 
     const output = dispatchAction_(action, data, session);
-    return sendJson_(output);
+    return sendJson_(Object.assign({ action: action }, output));
   } catch (err) {
     const msg = err && err.message ? err.message : String(err);
     return sendJson_({
       success: false,
+      ok: false,
       status: 'error',
+      action: action,
       message: msg,
       error: msg
     });
@@ -192,6 +195,8 @@ function sendJson_(obj) {
   if (typeof payload.success !== 'boolean') {
     payload.success = String(payload.status || '').toLowerCase() === 'success';
   }
+  payload.ok = payload.success;
+  if (!payload.success && !payload.error) payload.error = payload.message || 'The request failed.';
   if (!payload.status) {
     payload.status = payload.success ? 'success' : 'error';
   }
@@ -1800,10 +1805,18 @@ function changeExamForm_(action, p, session) {
 }
 
 function dispatchAction_(action, p, session) {
-  if (action === 'getExamFormStatus') return getExamFormStatus_(p || {}, session);
-  if (action === 'setExamFacultyStatus' || action === 'lockExamForm' ||
-      action === 'forwardExamFormHod' || action === 'setExamSemester') {
-    return changeExamForm_(action, p || {}, session);
+  const examActionAliases = {
+    getExamFormData: 'getExamFormStatus',
+    saveExamFormConfig: 'setExamSemester',
+    updateExamFormForward: 'setExamFacultyStatus',
+    forwardByMentor: 'lockExamForm',
+    forwardByHod: 'forwardExamFormHod'
+  };
+  const examAction = examActionAliases[action] || action;
+  if (examAction === 'getExamFormStatus') return getExamFormStatus_(p || {}, session);
+  if (examAction === 'setExamFacultyStatus' || examAction === 'lockExamForm' ||
+      examAction === 'forwardExamFormHod' || examAction === 'setExamSemester') {
+    return changeExamForm_(examAction, p || {}, session);
   }
   if (action === 'logout') {
     const requestToken = String(val_(p, ['token']) || '').trim();

@@ -2,7 +2,7 @@
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx2dOqFTgILT-MYrylxFQQG4zSMXT9qnMlNVfVcNP0tRWQAg29ChNlFNWX_MP6-Mi8B/exec';
 const SESS_KEY = 'jnct_sess_v1';
 const PORTAL_READ_ACTIONS = ['getTimetable', 'getEvents', 'getProjects', 'getSchemeSyllabus', 'getAcademicCalendar', 'getStudyMaterials', 'getStudyMaterialsData', 'getMentorsAndHod', 'getPublicStudyResources', 'getPortalResources'];
-const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus'].concat(PORTAL_READ_ACTIONS);
+const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus', 'getExamFormData'].concat(PORTAL_READ_ACTIONS);
 const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 
 /* ============================== STATE =============================== */
@@ -241,17 +241,31 @@ async function rawCall(action, payload, timeoutMs) {
         });
         const body = await response.text();
         if (!body.trim()) {
-            const t = new Error('The server sent an empty reply. Please try again.');
-            t.transient = true;
-            throw t;
+            const error = new Error('The endpoint returned an empty response.');
+            error.action = action;
+            error.httpStatus = response.status;
+            error.serverContentType = response.headers.get('content-type') || '';
+            error.transient = response.status >= 500;
+            throw error;
         }
         let json;
-        try { json = JSON.parse(body); }
-        catch (_) { const t = new Error('The server sent an unexpected reply. Please try again.'); t.transient = true; throw t; }
+        try { json = JSON.parse(body.replace(/^\uFEFF/, '').trim()); }
+        catch (_) {
+            const excerpt = body.replace(/\s+/g, ' ').trim().slice(0, 240);
+            const error = new Error(excerpt
+                ? 'The endpoint returned non-JSON content: ' + excerpt
+                : 'The endpoint returned an empty response.');
+            error.action = action;
+            error.httpStatus = response.status;
+            error.serverContentType = response.headers.get('content-type') || '';
+            error.transient = response.status >= 500;
+            throw error;
+        }
         if (!json || typeof json !== 'object') {
-            const t = new Error('The server sent an unexpected reply. Please try again.');
-            t.transient = true;
-            throw t;
+            const error = new Error('The endpoint returned JSON with an unexpected shape.');
+            error.action = action;
+            error.httpStatus = response.status;
+            throw error;
         }
         if (['getSubjectMaterials', 'getMaterials', 'getPublicMaterials'].indexOf(action) >= 0) lastMaterialsApiResponse = json;
         const errorData = json.data && typeof json.data === 'object' && !Array.isArray(json.data)
@@ -262,30 +276,63 @@ async function rawCall(action, payload, timeoutMs) {
             : typeof errorData.error === 'string' ? errorData.error : '';
         const unknownAction = /unknown action|unsupported action|action not found/i.test(backendMessage)
             || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || errorData.code || ''));
-        if (json.status === 'error' || errorData.status === 'error' || unknownAction
-            || (action === 'getFacultyList' && (json.success === false || json.ok === false
-                || errorData.success === false || errorData.ok === false))) {
+        const requestFailed = json.success === false || json.ok === false ||
+            errorData.success === false || errorData.ok === false;
+        if (json.status === 'error' || errorData.status === 'error' || unknownAction || requestFailed) {
             const msg = backendMessage.trim()
-                || 'The server could not complete the request. Please try again.';
-            const e = new Error(msg);
-            e.code = json.code || errorData.code;
-            e.action = action;
-            e.actionUnsupported = unknownAction;
-            throw e;
+                || 'The endpoint reported a failure without a message.';
+            const statusText = json.status || errorData.status || (requestFailed ? 'error' : 'unknown');
+            const error = new Error(action + ' failed (HTTP ' + response.status +
+                '; backend ' + statusText + '): ' + msg);
+            error.code = json.code || errorData.code;
+            error.action = action;
+            error.httpStatus = response.status;
+            error.backendStatus = statusText;
+            error.actionUnsupported = unknownAction;
+            console.error('Apps Script request failed.', {
+                action: action,
+                httpStatus: response.status,
+                backendStatus: statusText,
+                code: error.code,
+                message: msg
+            });
+            throw error;
         }
         if (!response.ok) {
             const message = (typeof json.message === 'string' && json.message)
-                || 'The server could not complete the request. Please try again.';
-            const error = new Error(message);
+                || (typeof json.error === 'string' && json.error)
+                || 'The endpoint returned HTTP ' + response.status + ' without an error message.';
+            const error = new Error(action + ' failed (HTTP ' + response.status + '): ' + message);
             error.code = json.code;
             error.action = action;
+            error.httpStatus = response.status;
             error.actionUnsupported = /unknown action|unsupported action|action not found/i.test(message)
                 || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || ''));
+            console.error('Apps Script HTTP request failed.', {
+                action: action,
+                httpStatus: response.status,
+                message: message
+            });
             throw error;
         }
         const keepEnvelope = ['bootstrap', 'getSubjectMaterials', 'getMaterials', 'getPublicMaterials'].indexOf(action) >= 0;
         return json.data !== undefined && !keepEnvelope ? json.data : json;
     } catch (e) {
+        e.action = action;
+        if (String(e.message || '').indexOf(action + ' failed') !== 0) {
+            e.message = action + ' failed' +
+                (e.httpStatus === undefined ? '' : ' (HTTP ' + e.httpStatus +
+                    (e.serverContentType ? ', ' + e.serverContentType : '') + ')') +
+                ': ' + (e.message || 'Unknown request error.');
+        }
+        console.error('Apps Script request error.', {
+            action: action,
+            httpStatus: e.httpStatus,
+            backendStatus: e.backendStatus,
+            contentType: e.serverContentType,
+            code: e.code,
+            message: e.message
+        });
         if (e.code === 'SESSION_EXPIRED' && token && !restoring) {
             token = null; sessionStorage.removeItem(SESS_KEY);
             alert('Your session expired. Please log in again.'); location.reload();
@@ -306,6 +353,12 @@ async function apiCall(action, payload, options) {
             const result = await rawCall(action, payload, timeoutMs);
             if (action === 'verifyLogin') return normalizeLoginResult(result);
             if (action === 'getAnnouncements') return normalizeAnnouncementsResponse(result);
+            if (action === 'getExamFormData' || action === 'getExamFormStatus') {
+                const source = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+                return source.data && typeof source.data === 'object' && !Array.isArray(source.data)
+                    ? Object.assign({}, source, source.data)
+                    : source;
+            }
             if (action === 'getSubjectMaterials' || action === 'getMaterials' || action === 'getPublicMaterials') {
                 return normalizeSubjectMaterialsResponse(result);
             }

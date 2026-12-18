@@ -4266,6 +4266,50 @@ html[data-portal-theme="dark"] #studentListPanel .academic-calendar-today {
   color: #fff;
 }
 
+.exam-semester-switch {
+  appearance: none;
+  width: 2.5rem;
+  height: 1.4rem;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 9999px;
+  background: #cbd5e1;
+  position: relative;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.exam-semester-switch::before {
+  content: "";
+  width: 1rem;
+  height: 1rem;
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(15 23 42 / 25%);
+  transition: transform 140ms ease;
+}
+
+.exam-semester-switch:checked {
+  background: #16a34a;
+}
+
+.exam-semester-switch:checked::before {
+  transform: translateX(1.1rem);
+}
+
+.exam-semester-switch:focus-visible {
+  outline: 3px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.exam-semester-switch:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
 .exam-status-card {
   border: 1px solid #e2e8f0;
   border-radius: 0.75rem;
@@ -7568,7 +7612,7 @@ html[data-portal-theme="dark"] .lms-toast__button--primary:hover {
                     </div>
                     <div id="examSemesterConfig" class="hidden rounded-lg border border-purple-200 bg-purple-50 p-4 mb-5">
                         <h3 class="font-bold text-purple-900 mb-3">Semester activation</h3>
-                        <div id="examSemesterToggles" class="flex flex-wrap gap-3"></div>
+                        <div id="examSemesterToggles" class="flex flex-wrap gap-3" aria-live="polite"></div>
                     </div>
                     <div id="examStageFilters" class="hidden flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Exam form stage filter">
                         <button type="button" class="exam-stage-tab active" data-stage="All / Overall">All / Overall</button>
@@ -7601,7 +7645,7 @@ html[data-portal-theme="dark"] .lms-toast__button--primary:hover {
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx2dOqFTgILT-MYrylxFQQG4zSMXT9qnMlNVfVcNP0tRWQAg29ChNlFNWX_MP6-Mi8B/exec';
 const SESS_KEY = 'jnct_sess_v1';
 const PORTAL_READ_ACTIONS = ['getTimetable', 'getEvents', 'getProjects', 'getSchemeSyllabus', 'getAcademicCalendar', 'getStudyMaterials', 'getStudyMaterialsData', 'getMentorsAndHod', 'getPublicStudyResources', 'getPortalResources'];
-const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus'].concat(PORTAL_READ_ACTIONS);
+const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus', 'getExamFormData'].concat(PORTAL_READ_ACTIONS);
 const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 
 /* ============================== STATE =============================== */
@@ -7840,17 +7884,31 @@ async function rawCall(action, payload, timeoutMs) {
         });
         const body = await response.text();
         if (!body.trim()) {
-            const t = new Error('The server sent an empty reply. Please try again.');
-            t.transient = true;
-            throw t;
+            const error = new Error('The endpoint returned an empty response.');
+            error.action = action;
+            error.httpStatus = response.status;
+            error.serverContentType = response.headers.get('content-type') || '';
+            error.transient = response.status >= 500;
+            throw error;
         }
         let json;
-        try { json = JSON.parse(body); }
-        catch (_) { const t = new Error('The server sent an unexpected reply. Please try again.'); t.transient = true; throw t; }
+        try { json = JSON.parse(body.replace(/^\uFEFF/, '').trim()); }
+        catch (_) {
+            const excerpt = body.replace(/\s+/g, ' ').trim().slice(0, 240);
+            const error = new Error(excerpt
+                ? 'The endpoint returned non-JSON content: ' + excerpt
+                : 'The endpoint returned an empty response.');
+            error.action = action;
+            error.httpStatus = response.status;
+            error.serverContentType = response.headers.get('content-type') || '';
+            error.transient = response.status >= 500;
+            throw error;
+        }
         if (!json || typeof json !== 'object') {
-            const t = new Error('The server sent an unexpected reply. Please try again.');
-            t.transient = true;
-            throw t;
+            const error = new Error('The endpoint returned JSON with an unexpected shape.');
+            error.action = action;
+            error.httpStatus = response.status;
+            throw error;
         }
         if (['getSubjectMaterials', 'getMaterials', 'getPublicMaterials'].indexOf(action) >= 0) lastMaterialsApiResponse = json;
         const errorData = json.data && typeof json.data === 'object' && !Array.isArray(json.data)
@@ -7861,30 +7919,63 @@ async function rawCall(action, payload, timeoutMs) {
             : typeof errorData.error === 'string' ? errorData.error : '';
         const unknownAction = /unknown action|unsupported action|action not found/i.test(backendMessage)
             || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || errorData.code || ''));
-        if (json.status === 'error' || errorData.status === 'error' || unknownAction
-            || (action === 'getFacultyList' && (json.success === false || json.ok === false
-                || errorData.success === false || errorData.ok === false))) {
+        const requestFailed = json.success === false || json.ok === false ||
+            errorData.success === false || errorData.ok === false;
+        if (json.status === 'error' || errorData.status === 'error' || unknownAction || requestFailed) {
             const msg = backendMessage.trim()
-                || 'The server could not complete the request. Please try again.';
-            const e = new Error(msg);
-            e.code = json.code || errorData.code;
-            e.action = action;
-            e.actionUnsupported = unknownAction;
-            throw e;
+                || 'The endpoint reported a failure without a message.';
+            const statusText = json.status || errorData.status || (requestFailed ? 'error' : 'unknown');
+            const error = new Error(action + ' failed (HTTP ' + response.status +
+                '; backend ' + statusText + '): ' + msg);
+            error.code = json.code || errorData.code;
+            error.action = action;
+            error.httpStatus = response.status;
+            error.backendStatus = statusText;
+            error.actionUnsupported = unknownAction;
+            console.error('Apps Script request failed.', {
+                action: action,
+                httpStatus: response.status,
+                backendStatus: statusText,
+                code: error.code,
+                message: msg
+            });
+            throw error;
         }
         if (!response.ok) {
             const message = (typeof json.message === 'string' && json.message)
-                || 'The server could not complete the request. Please try again.';
-            const error = new Error(message);
+                || (typeof json.error === 'string' && json.error)
+                || 'The endpoint returned HTTP ' + response.status + ' without an error message.';
+            const error = new Error(action + ' failed (HTTP ' + response.status + '): ' + message);
             error.code = json.code;
             error.action = action;
+            error.httpStatus = response.status;
             error.actionUnsupported = /unknown action|unsupported action|action not found/i.test(message)
                 || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || ''));
+            console.error('Apps Script HTTP request failed.', {
+                action: action,
+                httpStatus: response.status,
+                message: message
+            });
             throw error;
         }
         const keepEnvelope = ['bootstrap', 'getSubjectMaterials', 'getMaterials', 'getPublicMaterials'].indexOf(action) >= 0;
         return json.data !== undefined && !keepEnvelope ? json.data : json;
     } catch (e) {
+        e.action = action;
+        if (String(e.message || '').indexOf(action + ' failed') !== 0) {
+            e.message = action + ' failed' +
+                (e.httpStatus === undefined ? '' : ' (HTTP ' + e.httpStatus +
+                    (e.serverContentType ? ', ' + e.serverContentType : '') + ')') +
+                ': ' + (e.message || 'Unknown request error.');
+        }
+        console.error('Apps Script request error.', {
+            action: action,
+            httpStatus: e.httpStatus,
+            backendStatus: e.backendStatus,
+            contentType: e.serverContentType,
+            code: e.code,
+            message: e.message
+        });
         if (e.code === 'SESSION_EXPIRED' && token && !restoring) {
             token = null; sessionStorage.removeItem(SESS_KEY);
             alert('Your session expired. Please log in again.'); location.reload();
@@ -7905,6 +7996,12 @@ async function apiCall(action, payload, options) {
             const result = await rawCall(action, payload, timeoutMs);
             if (action === 'verifyLogin') return normalizeLoginResult(result);
             if (action === 'getAnnouncements') return normalizeAnnouncementsResponse(result);
+            if (action === 'getExamFormData' || action === 'getExamFormStatus') {
+                const source = result && typeof result === 'object' && !Array.isArray(result) ? result : {};
+                return source.data && typeof source.data === 'object' && !Array.isArray(source.data)
+                    ? Object.assign({}, source, source.data)
+                    : source;
+            }
             if (action === 'getSubjectMaterials' || action === 'getMaterials' || action === 'getPublicMaterials') {
                 return normalizeSubjectMaterialsResponse(result);
             }
@@ -14554,10 +14651,12 @@ function examRenderMentorHod(records, role, enabled) {
     }).join('');
 }
 
-function examRenderSemesterConfig(config) {
+function examRenderSemesterConfig(config, disabled) {
     $('examSemesterToggles').innerHTML = SEMS.map(sem =>
         '<label class="inline-flex items-center gap-2 rounded border border-purple-200 bg-white px-3 py-2 text-sm font-semibold text-purple-900">' +
-        '<input type="checkbox" data-exam-sem-toggle="' + sem + '" ' + (config[sem] === true ? 'checked' : '') +
+        '<input type="checkbox" class="exam-semester-switch" role="switch" aria-label="Enable Semester ' + sem +
+        '" aria-checked="' + (config[sem] === true ? 'true' : 'false') + '" data-exam-sem-toggle="' + sem + '" ' +
+        (config[sem] === true ? 'checked ' : '') + (disabled ? 'disabled ' : '') +
         '> Semester ' + sem + ' <span class="text-xs text-gray-500">' + (config[sem] === true ? 'Enabled' : 'Disabled') +
         '</span></label>'
     ).join('');
@@ -14587,6 +14686,12 @@ async function showExamWorkflow(force) {
     $('examExportButton').classList.toggle('hidden', student);
     $('examSubjectSelect').classList.add('hidden');
     $('examSemSelect').classList.toggle('hidden', student);
+    if (isHodAdmin()) {
+        examRenderSemesterConfig(examWorkflowConfig, true);
+    }
+    $('examStatusSummary').textContent = 'Loading semester status…';
+    $('examStudentList').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
+    $('examStudentStatus').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
     const help = $('examWorkflowHelp');
     help.textContent = student
         ? 'Track each subject and the current approval stage of your exam form.'
@@ -14618,7 +14723,7 @@ async function showExamWorkflow(force) {
         const requestedSem = student
             ? String(studentDetails.Sem || studentDetails.semester || studentDetails.sem || currentUser.semester || '1').replace(/\D/g, '')
             : ($('examSemSelect').value || String(currentUser.semester || '1'));
-        const response = await apiCall('getExamFormStatus', {
+        const response = await apiCall('getExamFormData', {
             sem: requestedSem || '1'
         });
         if (requestId !== examWorkflowRequestId) return;
@@ -14652,7 +14757,7 @@ async function showExamWorkflow(force) {
                     ' · HOD: ' + esc(examBool(record.HodForwarded) ? 'Forwarded' : 'Pending') + '</p></article>'
                 ).join('') : '<p class="text-sm text-gray-500">No exam subjects are currently listed for your semester.</p>');
         } else {
-            examRenderSemesterConfig(examWorkflowConfig);
+            examRenderSemesterConfig(examWorkflowConfig, false);
             const canMentor = role === 'FACULTY' && mentorSems.map(String).indexOf(sem) >= 0;
             let html = '';
             if (canMentor) html += '<h3 class="mb-3 text-lg font-bold">Mentor review</h3>' +
@@ -14682,18 +14787,22 @@ async function showExamWorkflow(force) {
 }
 
 async function saveExamChange(action, payload, button) {
+    const requestId = examWorkflowRequestId;
+    const semester = String(payload.sem || payload.semester || '');
     if (button) button.disabled = true;
     examToast('Saving to Google Sheets…', 'info');
     try {
         const response = await apiCall(action, payload);
         assertMutationSucceeded(response);
+        if (requestId !== examWorkflowRequestId || semester !== String($('examSemSelect').value)) return;
         examToast('Saved to Google Sheets.', 'success');
         await showExamWorkflow(true);
     } catch (error) {
+        if (requestId !== examWorkflowRequestId || semester !== String($('examSemSelect').value)) return;
         examToast(error.message, 'error');
         if (button) button.disabled = false;
         await showExamWorkflow(true);
-        showError('Could not save exam form status: ' + error.message);
+        showError('Could not save exam form status (' + action + ', semester ' + semester + '): ' + error.message);
     }
 }
 
@@ -14760,7 +14869,7 @@ $('examStageFilters').addEventListener('click', event => {
 });
 $('examStudentList').addEventListener('change', event => {
     const input = event.target.closest('[data-exam-field]');
-    if (input) return saveExamChange('setExamFacultyStatus', {
+    if (input) return saveExamChange('updateExamFormForward', {
         sem: $('examSemSelect').value,
         enrollment: input.dataset.examEnrollment,
         subjectCode: input.dataset.examCode,
@@ -14772,7 +14881,7 @@ $('examStudentList').addEventListener('click', event => {
     const button = event.target.closest('.exam-form-action');
     if (!button) return;
     event.preventDefault();
-    const action = button.dataset.action === 'hod' ? 'forwardExamFormHod' : 'lockExamForm';
+    const action = button.dataset.action === 'hod' ? 'forwardByHod' : 'forwardByMentor';
     saveExamChange(action, {
         sem: $('examSemSelect').value,
         enrollment: button.dataset.enrollment
@@ -14781,7 +14890,8 @@ $('examStudentList').addEventListener('click', event => {
 $('examSemesterToggles').addEventListener('change', event => {
     const input = event.target.closest('[data-exam-sem-toggle]');
     if (!input) return;
-    saveExamChange('setExamSemester', { sem: input.dataset.examSemToggle, enabled: input.checked }, input);
+    input.setAttribute('aria-checked', input.checked ? 'true' : 'false');
+    saveExamChange('saveExamFormConfig', { sem: input.dataset.examSemToggle, enabled: input.checked }, input);
 });
 
 const examWorkflowHideViews = hideAllViews;
