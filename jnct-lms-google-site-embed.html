@@ -7913,31 +7913,40 @@ async function rawCall(action, payload, timeoutMs) {
         if (['getSubjectMaterials', 'getMaterials', 'getPublicMaterials'].indexOf(action) >= 0) lastMaterialsApiResponse = json;
         const errorData = json.data && typeof json.data === 'object' && !Array.isArray(json.data)
             ? json.data : {};
-        const backendMessage = typeof json.message === 'string' ? json.message
-            : typeof json.error === 'string' ? json.error
-            : typeof errorData.message === 'string' ? errorData.message
-            : typeof errorData.error === 'string' ? errorData.error : '';
+        const backendMessages = [json.error, errorData.message, errorData.error, json.message]
+            .filter(value => typeof value === 'string' && value.trim());
+        const backendMessage = backendMessages.find(value =>
+            !/^the request failed\.?$/i.test(value.trim())
+        ) || backendMessages[0] || '';
         const unknownAction = /unknown action|unsupported action|action not found/i.test(backendMessage)
             || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || errorData.code || ''));
         const requestFailed = json.success === false || json.ok === false ||
             errorData.success === false || errorData.ok === false;
         if (json.status === 'error' || errorData.status === 'error' || unknownAction || requestFailed) {
+            const rawDetails = json.details || errorData.details || '';
+            const detailsMessage = typeof rawDetails === 'string'
+                ? rawDetails : JSON.stringify(rawDetails);
             const msg = backendMessage.trim()
+                || detailsMessage || json.stack || errorData.stack
                 || 'The endpoint reported a failure without a message.';
             const statusText = json.status || errorData.status || (requestFailed ? 'error' : 'unknown');
             const error = new Error(action + ' failed (HTTP ' + response.status +
                 '; backend ' + statusText + '): ' + msg);
             error.code = json.code || errorData.code;
-            error.action = action;
+            error.action = json.action || errorData.action || action;
             error.httpStatus = response.status;
             error.backendStatus = statusText;
+            error.details = json.details || errorData.details || '';
+            error.backendStack = json.stack || errorData.stack || '';
             error.actionUnsupported = unknownAction;
             console.error('Apps Script request failed.', {
-                action: action,
+                action: error.action,
                 httpStatus: response.status,
                 backendStatus: statusText,
                 code: error.code,
-                message: msg
+                message: msg,
+                details: error.details,
+                stack: error.backendStack
             });
             throw error;
         }
@@ -7947,14 +7956,18 @@ async function rawCall(action, payload, timeoutMs) {
                 || 'The endpoint returned HTTP ' + response.status + ' without an error message.';
             const error = new Error(action + ' failed (HTTP ' + response.status + '): ' + message);
             error.code = json.code;
-            error.action = action;
+            error.action = json.action || action;
             error.httpStatus = response.status;
+            error.details = json.details || '';
+            error.backendStack = json.stack || '';
             error.actionUnsupported = /unknown action|unsupported action|action not found/i.test(message)
                 || /UNKNOWN_ACTION|UNSUPPORTED_ACTION/i.test(String(json.code || ''));
             console.error('Apps Script HTTP request failed.', {
                 action: action,
                 httpStatus: response.status,
-                message: message
+                message: message,
+                details: error.details,
+                stack: error.backendStack
             });
             throw error;
         }
@@ -7974,7 +7987,10 @@ async function rawCall(action, payload, timeoutMs) {
             backendStatus: e.backendStatus,
             contentType: e.serverContentType,
             code: e.code,
-            message: e.message
+            message: e.message,
+            action: e.action,
+            details: e.details,
+            stack: e.backendStack || e.stack
         });
         if (e.code === 'SESSION_EXPIRED' && token && !restoring) {
             token = null; sessionStorage.removeItem(SESS_KEY);
@@ -14670,6 +14686,12 @@ function examToast(message, variant) {
     }
 }
 
+function examErrorDetails(error) {
+    const details = error && error.details;
+    if (!details) return '';
+    return typeof details === 'string' ? details : JSON.stringify(details);
+}
+
 async function showExamWorkflow(force) {
     const requestId = ++examWorkflowRequestId;
     const role = String(currentUser.role || getUserRole(currentUser)).toUpperCase();
@@ -14687,7 +14709,7 @@ async function showExamWorkflow(force) {
     $('examSubjectSelect').classList.add('hidden');
     $('examSemSelect').classList.toggle('hidden', student);
     if (isHodAdmin()) {
-        examRenderSemesterConfig(examWorkflowConfig, true);
+        examRenderSemesterConfig(examWorkflowConfig, false);
     }
     $('examStatusSummary').textContent = 'Loading semester status…';
     $('examStudentList').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
@@ -14777,10 +14799,28 @@ async function showExamWorkflow(force) {
     } catch (error) {
         if (requestId !== examWorkflowRequestId) return;
         const target = student ? $('examStudentStatus') : $('examStudentList');
+        const details = examErrorDetails(error);
+        const backendStack = String(error.backendStack || '').slice(0, 1800);
+        const diagnostic = [
+            'Action: ' + String(error.action || 'getExamFormData'),
+            error.httpStatus === undefined ? '' : 'HTTP status: ' + error.httpStatus,
+            error.backendStatus ? 'Backend status: ' + error.backendStatus : '',
+            details ? 'Details: ' + details : '',
+            backendStack ? 'Server stack: ' + backendStack : ''
+        ].filter(Boolean).join('\n');
         target.innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">' +
             'Could not load exam form data: ' + esc(error.message) +
+            (diagnostic ? '<pre class="mt-2 whitespace-pre-wrap break-words text-xs">' + esc(diagnostic) + '</pre>' : '') +
             ' <button type="button" class="ml-2 underline font-bold" onclick="showExamWorkflow(true)">Retry</button></div>';
-        examToast(error.message, 'error');
+        console.error('Exam form data load failed.', {
+            action: error.action || 'getExamFormData',
+            httpStatus: error.httpStatus,
+            backendStatus: error.backendStatus,
+            message: error.message,
+            details: error.details,
+            stack: error.backendStack || error.stack
+        });
+        examToast(error.message + (details ? ' — ' + details : ''), 'error');
     } finally {
         if (requestId === examWorkflowRequestId) $('loading').classList.add('hidden');
     }

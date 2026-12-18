@@ -3809,6 +3809,12 @@ function examToast(message, variant) {
     }
 }
 
+function examErrorDetails(error) {
+    const details = error && error.details;
+    if (!details) return '';
+    return typeof details === 'string' ? details : JSON.stringify(details);
+}
+
 async function showExamWorkflow(force) {
     const requestId = ++examWorkflowRequestId;
     const role = String(currentUser.role || getUserRole(currentUser)).toUpperCase();
@@ -3826,7 +3832,7 @@ async function showExamWorkflow(force) {
     $('examSubjectSelect').classList.add('hidden');
     $('examSemSelect').classList.toggle('hidden', student);
     if (isHodAdmin()) {
-        examRenderSemesterConfig(examWorkflowConfig, true);
+        examRenderSemesterConfig(examWorkflowConfig, false);
     }
     $('examStatusSummary').textContent = 'Loading semester status…';
     $('examStudentList').innerHTML = '<p class="exam-status-card text-sm text-gray-500">Loading exam form data…</p>';
@@ -3916,10 +3922,28 @@ async function showExamWorkflow(force) {
     } catch (error) {
         if (requestId !== examWorkflowRequestId) return;
         const target = student ? $('examStudentStatus') : $('examStudentList');
+        const details = examErrorDetails(error);
+        const backendStack = String(error.backendStack || '').slice(0, 1800);
+        const diagnostic = [
+            'Action: ' + String(error.action || 'getExamFormData'),
+            error.httpStatus === undefined ? '' : 'HTTP status: ' + error.httpStatus,
+            error.backendStatus ? 'Backend status: ' + error.backendStatus : '',
+            details ? 'Details: ' + details : '',
+            backendStack ? 'Server stack: ' + backendStack : ''
+        ].filter(Boolean).join('\n');
         target.innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">' +
             'Could not load exam form data: ' + esc(error.message) +
+            (diagnostic ? '<pre class="mt-2 whitespace-pre-wrap break-words text-xs">' + esc(diagnostic) + '</pre>' : '') +
             ' <button type="button" class="ml-2 underline font-bold" onclick="showExamWorkflow(true)">Retry</button></div>';
-        examToast(error.message, 'error');
+        console.error('Exam form data load failed.', {
+            action: error.action || 'getExamFormData',
+            httpStatus: error.httpStatus,
+            backendStatus: error.backendStatus,
+            message: error.message,
+            details: error.details,
+            stack: error.backendStack || error.stack
+        });
+        examToast(error.message + (details ? ' — ' + details : ''), 'error');
     } finally {
         if (requestId === examWorkflowRequestId) $('loading').classList.add('hidden');
     }

@@ -1,4 +1,4 @@
-const SPREADSHEET_ID = SpreadsheetApp.getActiveSpreadsheet().getId();
+const SPREADSHEET_ID = '';
 
 const SHEET_NAMES = {
   USERS: 'Users',
@@ -178,16 +178,29 @@ function handleRequest_(e, method) {
     const output = dispatchAction_(action, data, session);
     return sendJson_(Object.assign({ action: action }, output));
   } catch (err) {
-    const msg = err && err.message ? err.message : String(err);
+    const msg = errorMessage_(err);
     return sendJson_({
       success: false,
       ok: false,
       status: 'error',
       action: action,
       message: msg,
-      error: msg
+      error: msg,
+      details: errorDetails_(err),
+      stack: err && err.stack ? String(err.stack) : ''
     });
   }
+}
+
+function errorMessage_(err) {
+  if (err && err.message) return String(err.message);
+  return String(err);
+}
+
+function errorDetails_(err) {
+  if (!err) return '';
+  if (err.details) return String(err.details);
+  return err.name ? String(err.name) : '';
 }
 
 function sendJson_(obj) {
@@ -207,7 +220,30 @@ function sendJson_(obj) {
 
 function openDb_() {
   if (!memoDb_) {
-    memoDb_ = SpreadsheetApp.openById(SPREADSHEET_ID);
+    let propertySpreadsheetId = '';
+    try {
+      propertySpreadsheetId = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID') || '';
+    } catch (err) {
+      propertySpreadsheetId = '';
+    }
+    const configuredId = String(SPREADSHEET_ID || propertySpreadsheetId).trim();
+    if (configuredId) {
+      try {
+        memoDb_ = SpreadsheetApp.openById(configuredId);
+      } catch (err) {
+        throw new Error('Could not open configured spreadsheet ' + configuredId + ': ' + errorMessage_(err));
+      }
+    } else {
+      try {
+        memoDb_ = SpreadsheetApp.getActiveSpreadsheet();
+      } catch (err) {
+        throw new Error('No spreadsheet is configured. Set the SPREADSHEET_ID script property or bind this script to a spreadsheet: ' +
+          errorMessage_(err));
+      }
+      if (!memoDb_) {
+        throw new Error('No active spreadsheet is available. Set the SPREADSHEET_ID script property in Apps Script project settings.');
+      }
+    }
   }
   return memoDb_;
 }
@@ -1569,6 +1605,11 @@ function examFormConfig_() {
   return config;
 }
 
+function examFormEnsureSheets_() {
+  getSheetSafe_(SHEET_NAMES.EXAM_FORM_CONFIG, EXAM_FORM_CONFIG_HEADERS_);
+  getSheetSafe_(SHEET_NAMES.EXAM_FORM_STATUS, EXAM_FORM_HEADERS_);
+}
+
 function examFormEnsureRows_(sem) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -1700,6 +1741,25 @@ function examFormSaveRecord_(record) {
 }
 
 function getExamFormStatus_(p, session) {
+  try {
+    examFormEnsureSheets_();
+    return getExamFormStatusUnsafe_(p, session);
+  } catch (err) {
+    const message = errorMessage_(err);
+    return {
+      success: false,
+      ok: false,
+      status: 'error',
+      action: 'getExamFormData',
+      message: message,
+      error: message,
+      details: errorDetails_(err),
+      stack: err && err.stack ? String(err.stack) : ''
+    };
+  }
+}
+
+function getExamFormStatusUnsafe_(p, session) {
   if (!session) throw new Error('Please log in to view exam form status.');
   const role = sessionRole_(session);
   let sem = examFormSem_(val_(p, ['sem', 'semester']) ||
