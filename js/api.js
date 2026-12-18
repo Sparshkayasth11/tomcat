@@ -2,7 +2,7 @@
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx2dOqFTgILT-MYrylxFQQG4zSMXT9qnMlNVfVcNP0tRWQAg29ChNlFNWX_MP6-Mi8B/exec';
 const SESS_KEY = 'jnct_sess_v1';
 const PORTAL_READ_ACTIONS = ['getTimetable', 'getEvents', 'getProjects', 'getSchemeSyllabus', 'getAcademicCalendar', 'getStudyMaterials', 'getStudyMaterialsData', 'getMentorsAndHod', 'getPublicStudyResources', 'getPortalResources'];
-const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors'].concat(PORTAL_READ_ACTIONS);
+const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus'].concat(PORTAL_READ_ACTIONS);
 const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 
 /* ============================== STATE =============================== */

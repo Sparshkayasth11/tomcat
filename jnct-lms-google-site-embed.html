@@ -4250,6 +4250,56 @@ html[data-portal-theme="dark"] #studentListPanel .academic-calendar-today {
   color: #bfdbfe;
 }
 
+.exam-stage-tab {
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 0.4rem 0.75rem;
+  background: #fff;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.exam-stage-tab.active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.exam-status-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 1rem;
+}
+
+.exam-status-subject {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) repeat(3, minmax(5rem, auto));
+  gap: 0.5rem;
+  align-items: center;
+  border-top: 1px solid #e2e8f0;
+  padding: 0.65rem 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .exam-status-subject {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-status-card,
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-stage-tab:not(.active) {
+  border-color: #334155;
+  background: #17263b;
+  color: #e2e8f0;
+}
+
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-status-subject {
+  border-color: #334155;
+}
+
 /* ---------- Compact Study Materials student portal ---------- */
 .home-study-section {
   width: min(100% - 2rem, 1120px);
@@ -7268,12 +7318,14 @@ html[data-portal-theme="dark"] .lms-toast__button--primary:hover {
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 mt-4">View Records</h3>
                         <button onclick="showStaffSubjects()" class="nav-btn" id="btnStaffSubs"><i class="fas fa-book w-6"></i> <span id="staffSubLabel">My Subjects</span></button>
                         <button onclick="showFdpr()" class="nav-btn" id="btnFdpr"><i class="fas fa-clipboard-list w-6"></i> <span id="fdprLabel">My FDPR</span></button>
+                        <button onclick="showExamWorkflow()" class="nav-btn" id="btnExamWorkflow"><i class="fas fa-file-signature w-6"></i> Exam Form Forward</button>
 <button onclick="showStaffProfiles()" class="nav-btn hidden" id="btnStaffProf"><i class="fas fa-address-card w-6"></i> Student Profiles <span id="pfBadge" class="hidden ml-1 text-[10px] bg-red-500 text-white rounded-full px-2 py-0.5"></span></button>
                     </div>
 
                     <div id="studentNav" class="hidden">
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Performance Dashboard</h3>
                         <button onclick="showStudentPerformance()" class="nav-btn active" id="btnPerf"><i class="fas fa-chart-line w-6"></i> My Performance</button>
+                        <button onclick="showExamWorkflow()" class="nav-btn" id="btnStudentExam"><i class="fas fa-file-signature w-6"></i> Exam Form Status</button>
 <button onclick="showMyProfile()" class="nav-btn" id="btnMyProf"><i class="fas fa-id-card w-6"></i> My Profile</button>
                         <button onclick="showMyCourses()" class="nav-btn" id="btnMyCourses"><i class="fas fa-graduation-cap w-6"></i> My Courses <span id="courseCount" class="hidden ml-1 text-[10px] bg-blue-600 text-white rounded-full px-2 py-0.5"></span></button>
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 mt-4">General Info</h3>
@@ -7507,6 +7559,29 @@ html[data-portal-theme="dark"] .lms-toast__button--primary:hover {
     <div id="pfReq" class="space-y-3 mb-8"></div>
     <div id="pfView"></div>
 </div>
+                <div id="examWorkflowPanel" class="hidden min-w-0 max-w-full">
+                    <div class="flex flex-col md:flex-row md:items-center gap-3 mb-5">
+                        <p id="examWorkflowHelp" class="text-sm text-gray-600 flex-1"></p>
+                        <select id="examSemSelect" class="p-2 border rounded bg-gray-50 font-semibold md:w-48" aria-label="Semester"></select>
+                        <select id="examSubjectSelect" class="hidden p-2 border rounded bg-gray-50 font-semibold md:w-64" aria-label="Assigned subject"></select>
+                        <button type="button" onclick="showExamWorkflow(true)" class="bg-blue-600 text-white px-4 py-2 rounded font-bold"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+                    </div>
+                    <div id="examSemesterConfig" class="hidden rounded-lg border border-purple-200 bg-purple-50 p-4 mb-5">
+                        <h3 class="font-bold text-purple-900 mb-3">Semester activation</h3>
+                        <div id="examSemesterToggles" class="flex flex-wrap gap-3"></div>
+                    </div>
+                    <div id="examStageFilters" class="hidden flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Exam form stage filter">
+                        <button type="button" class="exam-stage-tab active" data-stage="All / Overall">All / Overall</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Waiting for Faculty">Waiting for Faculty</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Ready for Mentor">Ready for Mentor</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Ready for HOD">Ready for HOD</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Completed">Forwarded by HOD</button>
+                    </div>
+                    <div id="examStatusSummary" class="text-sm text-gray-500 mb-3"></div>
+                    <button id="examExportButton" type="button" onclick="downloadExamCsv()" class="hidden mb-4 rounded bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><i class="fas fa-file-download mr-1"></i> Download Excel / CSV</button>
+                    <div id="examStudentList" class="space-y-3"></div>
+                    <div id="examStudentStatus" class="hidden"></div>
+                </div>
             </div>
         </div>
     </div>
@@ -7526,7 +7601,7 @@ html[data-portal-theme="dark"] .lms-toast__button--primary:hover {
 const APP_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbx2dOqFTgILT-MYrylxFQQG4zSMXT9qnMlNVfVcNP0tRWQAg29ChNlFNWX_MP6-Mi8B/exec';
 const SESS_KEY = 'jnct_sess_v1';
 const PORTAL_READ_ACTIONS = ['getTimetable', 'getEvents', 'getProjects', 'getSchemeSyllabus', 'getAcademicCalendar', 'getStudyMaterials', 'getStudyMaterialsData', 'getMentorsAndHod', 'getPublicStudyResources', 'getPortalResources'];
-const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors'].concat(PORTAL_READ_ACTIONS);
+const READ_ACTIONS = ['bootstrap', 'getCourses', 'getCourseWeek', 'getFacultyList', 'getAssignedSubjects', 'getAllSubjects', 'getFacultySubjects', 'getFacultyData', 'getSubjectMaterials', 'getPublicMaterials', 'getMaterials', 'getFDPR', 'getDPR', 'getStudentData', 'getStudentPerformance', 'getAnnouncements', 'getTasks', 'getMentors', 'getExamFormStatus'].concat(PORTAL_READ_ACTIONS);
 const SEMS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 
 /* ============================== STATE =============================== */
@@ -12699,24 +12774,30 @@ function pfFileRows(files, canReview) {
 }
 
 /* ---------------------------- STUDENT: My Profile ---------------------------- */
+let myProfileRequestId = 0;
 async function showMyProfile(force) {
+    const requestId = ++myProfileRequestId;
     hideAllViews();
     $('btnMyProf').classList.add('active'); $('viewTitle').innerText = 'My Profile';
     $('studentProfilePanel').classList.remove('hidden');
     const payload = getStudentRequestContext();
-    const cached = !force && readAppTabCache('getMyProfile', payload);
-    if (force === true || cached === undefined) $('loading').classList.remove('hidden');
+    $('loading').classList.remove('hidden');
+    stale('getMyProfile');
     try {
-        const response = cached !== undefined && force !== true
-            ? cached
-            : await fetchTabResponse('getMyProfile', payload, force === true);
+        const response = await fetchTabResponse('getMyProfile', payload, true);
+        if (requestId !== myProfileRequestId) return;
         const profile = response && typeof response === 'object' && !Array.isArray(response)
             ? (response.profile || response.data || response.user || response)
             : response;
         renderMyProfile(profile);
     }
-    catch (e) { showError('Could not load profile: ' + e.message); }
-    finally { $('loading').classList.add('hidden'); }
+    catch (e) {
+        if (requestId !== myProfileRequestId) return;
+        $('pfMine').innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">Could not load your complete profile: ' +
+            esc(e.message) + ' <button type="button" class="ml-2 underline font-bold" onclick="showMyProfile(true)">Retry</button></div>';
+        showError('Could not load profile: ' + e.message);
+    }
+    finally { if (requestId === myProfileRequestId) $('loading').classList.add('hidden'); }
 }
 
 function renderMyProfile(d) {
@@ -12789,13 +12870,16 @@ $('pfReq').innerHTML = list.length ? list.map(r =>
 }
 
 let pfCurrent = '';
+let staffProfileRequestId = 0;
 async function openStaffProfile(enr) {
     enr = String(enr || '').trim();
     if (!enr) return alert('Enter an enrollment number.');
+    const requestId = ++staffProfileRequestId;
     $('pfView').innerHTML = '<div class="loader"></div>'; clearError();
     try {
 const d = await apiCall('getStudentProfile', { enr: enr });
-const profile = d && typeof d === 'object' ? d : {};
+if (requestId !== staffProfileRequestId) return;
+const profile = d && typeof d === 'object' ? (d.profile || d.data || d.user || d) : {};
 profile.meta = normalizeListResponse(profile.meta);
 profile.values = profile.values && typeof profile.values === 'object' && !Array.isArray(profile.values) ? profile.values : {};
 profile.files = normalizeListResponse(profile.files);
@@ -12806,11 +12890,19 @@ $('pfView').innerHTML = '<div class="bg-gradient-to-r from-blue-900 to-blue-700 
     '<h3 class="font-bold text-lg text-gray-800 mb-2"><i class="fas fa-award mr-1"></i> Certificates, Sports & Achievements</h3><div id="pfStaffFiles" class="space-y-2 mb-6">' + pfFileRows(profile.files, true) + '</div>' +
     '<h3 class="font-bold text-gray-800 mb-2">Update history</h3>' + (profile.requests.length ? profile.requests.map(r => '<p class="text-xs text-gray-600 mb-1">' + statusPill(r.status) + ' ' + esc(r.date) + ' &middot; ' + Object.keys(r.changes && typeof r.changes === 'object' ? r.changes : {}).length + ' field(s)' + (r.remark ? ' &middot; ' + esc(r.remark) : '') + '</p>').join('') : '<p class="text-xs text-gray-400">None.</p>');
 $('pfView').scrollIntoView({ behavior: 'smooth' });
-    } catch (e) { $('pfView').innerHTML = ''; showError(e.message); }
+    } catch (e) {
+        if (requestId !== staffProfileRequestId) return;
+        $('pfView').innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">Could not load the complete student profile: ' +
+            esc(e.message) + ' <button type="button" class="pf-retry-profile ml-2 underline font-bold" data-enrollment="' +
+            esc(enr) + '">Retry</button></div>';
+        showError(e.message);
+    }
 }
 
 $('staffProfilePanel').addEventListener('click', async e => {
+    const retryProfile = e.target.closest('.pf-retry-profile');
     const view = e.target.closest('.pf-view'), rv = e.target.closest('.pf-rv'), fv = e.target.closest('.pf-fv');
+    if (retryProfile) return openStaffProfile(retryProfile.dataset.enrollment);
     if (view) { $('pf-enr').value = view.dataset.e; return openStaffProfile(view.dataset.e); }
     const btn = rv || fv;
     if (!btn) return;
@@ -14058,7 +14150,8 @@ function currentPortalRoute() {
             ['studentSubjectPanel', 'subject'],
             ['studentListPanel', 'general'],
             ['studentProfilePanel', 'student-profile'],
-            ['staffProfilePanel', pfCurrent ? 'staff-profile' : 'staff-profiles']
+            ['staffProfilePanel', pfCurrent ? 'staff-profile' : 'staff-profiles'],
+            ['examWorkflowPanel', 'exam-form']
         ];
         for (let i = 0; i < panels.length; i++) {
             if (!portalElementIsVisible(panels[i][0])) continue;
@@ -14091,7 +14184,7 @@ function portalHasVisibleView() {
         return ['welcomePanel', 'pwdPanel', 'adminPanel', 'facultyPanel', 'staffSubjectPanel',
             'fdprPanel', 'staffAnnPanel', 'tasksPanel', 'studentPerformancePanel', 'myCoursesPanel',
             'studentAnnPanel', 'mentorPanel', 'studentSubjectPanel', 'studentListPanel',
-            'studentProfilePanel', 'staffProfilePanel', 'loading']
+            'studentProfilePanel', 'staffProfilePanel', 'examWorkflowPanel', 'loading']
             .some(portalElementIsVisible);
     }
     return false;
@@ -14223,7 +14316,8 @@ function renderPortalHistoryRoute(route, scrollTop) {
             general: () => window.loadGeneral(route.tabName || 'Academic_Calendar', null, false),
             'staff-profiles': () => window.showStaffProfiles(false),
             'staff-profile': () => Promise.resolve(window.showStaffProfiles(false))
-                .then(() => invokeWithoutPortalHistory(() => window.openStaffProfile(route.enrollment)))
+                .then(() => invokeWithoutPortalHistory(() => window.openStaffProfile(route.enrollment))),
+            'exam-form': () => window.showExamWorkflow(false)
         };
         render = views[route.view];
     }
@@ -14331,6 +14425,381 @@ function initializePortalNavigationHistory() {
 }
 
 initializePortalNavigationHistory();
+
+/* ---------------------- Exam Form Forward workflow ---------------------- */
+let examWorkflowRecords = [];
+let examWorkflowConfig = {};
+let examWorkflowAssignedCodes = [];
+let examWorkflowStageFilter = 'All / Overall';
+let examWorkflowRequestId = 0;
+
+function examBool(value) {
+    return value === true || value === 1 || /^(true|yes|1)$/i.test(String(value || '').trim());
+}
+
+function examStage(records) {
+    if (records.length && records.every(record => examBool(record.HodForwarded))) return 'Completed';
+    if (records.length && records.every(record => examBool(record.MentorLocked))) return 'Ready for HOD';
+    if (records.length && records.every(record => examBool(record.FacultyForwarded))) return 'Ready for Mentor';
+    return 'Waiting for Faculty';
+}
+
+function examGroupByStudent(records) {
+    const groups = Object.create(null);
+    records.forEach(record => {
+        const key = String(record.EnrollmentNo || '').trim();
+        if (!key) return;
+        if (!groups[key]) groups[key] = { enrollment: key, name: record.StudentName || key, records: [] };
+        groups[key].records.push(record);
+    });
+    return Object.keys(groups).map(key => {
+        groups[key].records.sort((a, b) => String(a.SubjectCode).localeCompare(String(b.SubjectCode)));
+        groups[key].stage = examStage(groups[key].records);
+        return groups[key];
+    }).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+function examStatusBadge(done, yes, no) {
+    return '<span class="inline-flex rounded-full px-2 py-1 text-[11px] font-bold ' +
+        (done ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700') + '">' +
+        (done ? yes : no) + '</span>';
+}
+
+function examSubjectStatusLine(record) {
+    return '<div class="exam-status-subject"><div><b>' + esc(record.SubjectCode) +
+        '</b><div class="text-xs text-gray-500">' + esc(record.SubjectName) + '</div></div>' +
+        '<div>' + examStatusBadge(examBool(record.FacultyForwarded), 'Forwarded', 'Pending') +
+        '<div class="text-[10px] text-gray-400 mt-1">Faculty</div></div>' +
+        '<div>' + examStatusBadge(examBool(record.MentorLocked), 'Locked', 'Pending') +
+        '<div class="text-[10px] text-gray-400 mt-1">Mentor</div></div>' +
+        '<div>' + examStatusBadge(examBool(record.HodForwarded), 'Forwarded', 'Pending') +
+        '<div class="text-[10px] text-gray-400 mt-1">HOD</div></div></div>';
+}
+
+function examFacultyChecklist(record, locked) {
+    const checks = [
+        ['assignmentdone', 'Assignment', 'AssignmentDone'],
+        ['quizdone', 'Quiz', 'QuizDone'],
+        ['practicaldone', 'Practical', 'PracticalDone'],
+        ['forward', 'Forward', 'FacultyForwarded']
+    ];
+    return '<div class="mt-3 flex flex-wrap gap-x-4 gap-y-2">' + checks.map(item =>
+        '<label class="inline-flex items-center gap-2 text-xs font-semibold ' +
+        (locked ? 'text-gray-400' : 'text-gray-700') + '"><input type="checkbox" data-exam-field="' +
+        item[0] + '" data-exam-enrollment="' + esc(record.EnrollmentNo) + '" data-exam-code="' +
+        esc(record.SubjectCode) + '" ' + (examBool(record[item[2]]) ? 'checked ' : '') +
+        (locked ? 'disabled ' : '') + '> ' + esc(item[1]) + '</label>'
+    ).join('') + '</div>';
+}
+
+function examRenderFacultyControls(records, enabled) {
+    const codes = examWorkflowAssignedCodes.length
+        ? examWorkflowAssignedCodes
+        : records.map(record => record.SubjectCode).filter((code, index, list) => list.indexOf(code) === index);
+    const subjectSelect = $('examSubjectSelect');
+    subjectSelect.innerHTML = '';
+    codes.forEach(code => {
+        const record = records.find(item => String(item.SubjectCode) === String(code));
+        subjectSelect.appendChild(new Option(
+            String(code) + (record && record.SubjectName ? ' · ' + record.SubjectName : ''), code
+        ));
+    });
+    subjectSelect.classList.toggle('hidden', codes.length < 2);
+    if (!codes.length) return '<p class="text-sm text-gray-500">No assigned subjects are available for this semester.</p>';
+    if (!codes.some(code => String(code) === subjectSelect.value)) subjectSelect.value = codes[0];
+    const selectedCode = subjectSelect.value;
+    const selected = records.filter(record => String(record.SubjectCode) === String(selectedCode));
+    return examRenderFacultyRecords(selected, enabled);
+}
+
+function examRenderFacultyRecords(records, enabled) {
+    if (!enabled) return '<p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">This semester is disabled. The HOD must enable it before faculty can update or forward forms.</p>';
+    return records.length ? records.map(record => {
+        const locked = examBool(record.MentorLocked) || examBool(record.HodForwarded);
+        return '<article class="exam-status-card"><div class="flex flex-wrap items-start justify-between gap-2"><div><b>' +
+            esc(record.StudentName) + '</b><div class="text-xs text-gray-500">' + esc(record.EnrollmentNo) +
+            ' · ' + esc(record.SubjectCode) + ' — ' + esc(record.SubjectName) + '</div></div>' +
+            examStatusBadge(examBool(record.FacultyForwarded), 'Forwarded', 'Pending') + '</div>' +
+            examFacultyChecklist(record, locked) +
+            (locked ? '<p class="mt-2 text-xs text-gray-500">Mentor/HOD has locked this form; faculty controls are read-only.</p>' : '') +
+            '</article>';
+    }).join('') : '<p class="text-sm text-gray-500">No students found for this subject and semester.</p>';
+}
+
+function examRenderMentorHod(records, role, enabled) {
+    const groups = examGroupByStudent(records);
+    const filtered = role === 'HOD' || role === 'ADMIN'
+        ? groups.filter(group => examWorkflowStageFilter === 'All / Overall' || group.stage === examWorkflowStageFilter)
+        : groups;
+    if (!filtered.length) return '<p class="exam-status-card text-sm text-gray-500">No student forms match this view.</p>';
+    return filtered.map(group => {
+        const allFaculty = group.records.length && group.records.every(record => examBool(record.FacultyForwarded));
+        const allMentor = group.records.length && group.records.every(record => examBool(record.MentorLocked));
+        const completed = group.records.length && group.records.every(record => examBool(record.HodForwarded));
+        const action = role === 'HOD' || role === 'ADMIN'
+            ? (!completed ? '<button type="button" class="exam-form-action rounded bg-indigo-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" data-action="hod" data-enrollment="' +
+                esc(group.enrollment) + '" ' + (!enabled || !allMentor ? 'disabled title="Mentor must lock every subject first"' : '') +
+                '>Forward by HOD</button>' : '<span class="text-xs font-bold text-green-700">Forwarded by HOD</span>')
+            : (!allMentor ? '<button type="button" class="exam-form-action rounded bg-amber-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" data-action="mentor" data-enrollment="' +
+                esc(group.enrollment) + '" ' + (!enabled || !allFaculty ? 'disabled title="All subjects must be forwarded by faculty first"' : '') +
+                '>Forward &amp; Lock</button>' : '<span class="text-xs font-bold text-green-700">Locked by mentor</span>');
+        return '<details class="exam-status-card" ' + (role === 'STUDENT' ? 'open' : '') + '><summary class="flex cursor-pointer flex-wrap items-center justify-between gap-2">' +
+            '<span><b>' + esc(group.name) + '</b> <span class="text-xs text-gray-500">' + esc(group.enrollment) +
+            '</span></span><span class="flex flex-wrap items-center gap-2">' +
+            examStatusBadge(group.stage === 'Completed', group.stage, group.stage) + action +
+            '</span></summary><div class="mt-3"><p class="mb-2 text-xs text-gray-500">Current stage: <b>' +
+            esc(group.stage) + '</b> · ' + group.records.filter(record => examBool(record.FacultyForwarded)).length +
+            ' of ' + group.records.length + ' subjects forwarded by faculty</p>' +
+            group.records.map(examSubjectStatusLine).join('') + '</div></details>';
+    }).join('');
+}
+
+function examRenderSemesterConfig(config) {
+    $('examSemesterToggles').innerHTML = SEMS.map(sem =>
+        '<label class="inline-flex items-center gap-2 rounded border border-purple-200 bg-white px-3 py-2 text-sm font-semibold text-purple-900">' +
+        '<input type="checkbox" data-exam-sem-toggle="' + sem + '" ' + (config[sem] === true ? 'checked' : '') +
+        '> Semester ' + sem + ' <span class="text-xs text-gray-500">' + (config[sem] === true ? 'Enabled' : 'Disabled') +
+        '</span></label>'
+    ).join('');
+}
+
+function examToast(message, variant) {
+    if (typeof window.showToast === 'function') {
+        window.showToast({ title: variant === 'error' ? 'Exam form update failed' : 'Exam form status',
+            badge: variant === 'error' ? 'ERROR' : variant === 'success' ? 'SAVED' : 'INFO',
+            message: message, variant: variant || 'info' }, undefined, variant || 'info');
+    }
+}
+
+async function showExamWorkflow(force) {
+    const requestId = ++examWorkflowRequestId;
+    const role = String(currentUser.role || getUserRole(currentUser)).toUpperCase();
+    hideAllViews();
+    $('examWorkflowPanel').classList.remove('hidden');
+    const student = role === 'STUDENT';
+    const button = student ? $('btnStudentExam') : $('btnExamWorkflow');
+    if (button) button.classList.add('active');
+    $('viewTitle').innerText = student ? 'Exam Form Status' : 'Exam Form Forward';
+    $('examStudentStatus').classList.toggle('hidden', !student);
+    $('examStudentList').classList.toggle('hidden', student);
+    $('examSemesterConfig').classList.toggle('hidden', !isHodAdmin());
+    $('examStageFilters').classList.toggle('hidden', !isHodAdmin());
+    $('examExportButton').classList.toggle('hidden', student);
+    $('examSubjectSelect').classList.add('hidden');
+    $('examSemSelect').classList.toggle('hidden', student);
+    const help = $('examWorkflowHelp');
+    help.textContent = student
+        ? 'Track each subject and the current approval stage of your exam form.'
+        : isHodAdmin()
+            ? 'Enable active semesters, review the stage for each student, and forward completed forms.'
+            : mentorSems.length
+                ? 'Review subject-by-subject faculty forwarding and lock forms for your mentor semesters.'
+                : 'Update assignment, quiz, practical, and forwarding status only for your assigned subjects.';
+
+    if (student) {
+        const details = studentData.details || {};
+        const sem = String(details.Sem || details.semester || details.sem || currentUser.semester || '').replace(/\D/g, '');
+        if (sem) $('examSemSelect').value = sem;
+    } else {
+        const select = $('examSemSelect');
+        const previous = select.value;
+        select.innerHTML = '';
+        SEMS.forEach(sem => select.appendChild(new Option('Semester ' + sem, sem)));
+        if (previous && SEMS.indexOf(previous) >= 0) select.value = previous;
+        else if (!isHodAdmin() && mentorSems.length && SEMS.indexOf(String(mentorSems[0])) >= 0) {
+            select.value = String(mentorSems[0]);
+        } else if (currentUser.semester && SEMS.indexOf(String(currentUser.semester)) >= 0) {
+            select.value = String(currentUser.semester);
+        }
+    }
+    $('loading').classList.remove('hidden');
+    try {
+        const studentDetails = studentData.details || {};
+        const requestedSem = student
+            ? String(studentDetails.Sem || studentDetails.semester || studentDetails.sem || currentUser.semester || '1').replace(/\D/g, '')
+            : ($('examSemSelect').value || String(currentUser.semester || '1'));
+        const response = await apiCall('getExamFormStatus', {
+            sem: requestedSem || '1'
+        });
+        if (requestId !== examWorkflowRequestId) return;
+        examWorkflowRecords = normalizeListResponse(response && response.records)
+            .filter(record => record && typeof record === 'object');
+        examWorkflowConfig = response && response.config || {};
+        examWorkflowAssignedCodes = normalizeListResponse(response && response.assignedSubjectCodes);
+        const sem = String(response && response.semester || $('examSemSelect').value);
+        const enabled = response && response.enabled === true;
+        $('examStatusSummary').textContent = 'Semester ' + sem + ' · ' +
+            (enabled ? 'Enabled' : 'Disabled') + ' · ' + examWorkflowRecords.length + ' subject record(s)';
+        if (student) {
+            const stage = String(response && response.stage || examStage(examWorkflowRecords));
+            $('examStudentStatus').innerHTML = '<div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 p-4">' +
+                '<div class="text-xs font-bold uppercase tracking-wide text-blue-700">Overall stage</div>' +
+                '<div class="mt-1 text-xl font-extrabold text-blue-950">' + esc(stage) + '</div>' +
+                '<p class="mt-1 text-sm text-blue-800">' + (stage === 'Waiting for Faculty'
+                    ? 'Follow up with faculty for any subject still marked Pending.'
+                    : stage === 'Ready for Mentor'
+                        ? 'All faculty have forwarded. Your mentor is reviewing your form.'
+                        : stage === 'Ready for HOD'
+                            ? 'Your mentor has locked the form. It is waiting for HOD forwarding.'
+                            : stage === 'Completed' ? 'Your exam form has been forwarded by the HOD.'
+                                : 'Your exam form is being processed.') + '</p></div>' +
+                (examWorkflowRecords.length ? examWorkflowRecords.map(record =>
+                    '<article class="exam-status-card mb-3"><div class="flex flex-wrap items-center justify-between gap-2"><div><b>' +
+                    esc(record.SubjectCode) + ' — ' + esc(record.SubjectName) + '</b><div class="text-xs text-gray-500">' +
+                    esc(record.FacultyName || record.FacultyEmail || 'Assigned faculty') + '</div></div>' +
+                    examStatusBadge(examBool(record.FacultyForwarded), 'Forwarded', 'Pending') + '</div>' +
+                    '<p class="mt-2 text-xs text-gray-500">Mentor: ' + esc(examBool(record.MentorLocked) ? 'Locked' : 'Pending') +
+                    ' · HOD: ' + esc(examBool(record.HodForwarded) ? 'Forwarded' : 'Pending') + '</p></article>'
+                ).join('') : '<p class="text-sm text-gray-500">No exam subjects are currently listed for your semester.</p>');
+        } else {
+            examRenderSemesterConfig(examWorkflowConfig);
+            const canMentor = role === 'FACULTY' && mentorSems.map(String).indexOf(sem) >= 0;
+            let html = '';
+            if (canMentor) html += '<h3 class="mb-3 text-lg font-bold">Mentor review</h3>' +
+                examRenderMentorHod(examWorkflowRecords, 'FACULTY', enabled);
+            if (role === 'HOD' || role === 'ADMIN') {
+                html = examRenderMentorHod(examWorkflowRecords, role, enabled);
+            } else {
+                const ownSubjectRows = examWorkflowRecords.filter(record =>
+                    examWorkflowAssignedCodes.map(String).indexOf(String(record.SubjectCode)) >= 0
+                );
+                if (ownSubjectRows.length) html += '<h3 class="mb-3 mt-6 text-lg font-bold">Faculty subject status</h3>' +
+                    examRenderFacultyControls(ownSubjectRows, enabled);
+                else if (!canMentor) html = examRenderFacultyControls(examWorkflowRecords, enabled);
+            }
+            $('examStudentList').innerHTML = html || '<p class="exam-status-card text-sm text-gray-500">No students or subjects are available for this semester.</p>';
+        }
+    } catch (error) {
+        if (requestId !== examWorkflowRequestId) return;
+        const target = student ? $('examStudentStatus') : $('examStudentList');
+        target.innerHTML = '<div class="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">' +
+            'Could not load exam form data: ' + esc(error.message) +
+            ' <button type="button" class="ml-2 underline font-bold" onclick="showExamWorkflow(true)">Retry</button></div>';
+        examToast(error.message, 'error');
+    } finally {
+        if (requestId === examWorkflowRequestId) $('loading').classList.add('hidden');
+    }
+}
+
+async function saveExamChange(action, payload, button) {
+    if (button) button.disabled = true;
+    examToast('Saving to Google Sheets…', 'info');
+    try {
+        const response = await apiCall(action, payload);
+        assertMutationSucceeded(response);
+        examToast('Saved to Google Sheets.', 'success');
+        await showExamWorkflow(true);
+    } catch (error) {
+        examToast(error.message, 'error');
+        if (button) button.disabled = false;
+        await showExamWorkflow(true);
+        showError('Could not save exam form status: ' + error.message);
+    }
+}
+
+function downloadExamCsv() {
+    const role = String(currentUser.role || '').toUpperCase();
+    let rows = examWorkflowRecords.slice();
+    if ((role === 'HOD' || role === 'ADMIN') && examWorkflowStageFilter !== 'All / Overall') {
+        const allowed = examGroupByStudent(rows).filter(group => group.stage === examWorkflowStageFilter)
+            .map(group => group.enrollment);
+        rows = rows.filter(row => allowed.indexOf(String(row.EnrollmentNo)) >= 0);
+    }
+    const fields = ['Semester', 'EnrollmentNo', 'StudentName', 'SubjectCode', 'SubjectName', 'AssignmentDone',
+        'QuizDone', 'PracticalDone', 'FacultyForwarded', 'FacultyBy', 'MentorLocked', 'MentorBy',
+        'HodForwarded', 'HodBy', 'CurrentStage'];
+    const quote = value => '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"';
+    const stageByEnrollment = Object.create(null);
+    examGroupByStudent(examWorkflowRecords).forEach(group => {
+        stageByEnrollment[group.enrollment] = group.stage;
+    });
+    const csv = [fields.map(quote).join(',')].concat(rows.map(row => {
+        const stage = stageByEnrollment[String(row.EnrollmentNo)] || 'Waiting for Faculty';
+        const values = Object.assign({}, row, { CurrentStage: stage });
+        return fields.map(field => quote(values[field])).join(',');
+    })).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'exam-form-forward-semester-' + $('examSemSelect').value + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    examToast('CSV download started.', 'success');
+}
+
+$('examSemSelect').addEventListener('change', () => showExamWorkflow(true));
+$('examSubjectSelect').addEventListener('change', () => {
+    const enabled = examWorkflowConfig[$('examSemSelect').value] === true ||
+        $('examStatusSummary').textContent.indexOf('Enabled') >= 0;
+    const canMentor = String(currentUser.role || '').toUpperCase() === 'FACULTY' &&
+        mentorSems.map(String).indexOf(String($('examSemSelect').value)) >= 0;
+    if (!isHodAdmin()) {
+        let html = '';
+        if (canMentor) html += '<h3 class="mb-3 text-lg font-bold">Mentor review</h3>' +
+            examRenderMentorHod(examWorkflowRecords, 'FACULTY', enabled);
+        const selected = examWorkflowRecords.filter(record =>
+            String(record.SubjectCode) === String($('examSubjectSelect').value)
+        );
+        if (selected.length) html += '<h3 class="mb-3 mt-6 text-lg font-bold">Faculty subject status</h3>' +
+            examRenderFacultyRecords(selected, enabled);
+        $('examStudentList').innerHTML = html;
+    }
+});
+$('examStageFilters').addEventListener('click', event => {
+    const tab = event.target.closest('[data-stage]');
+    if (!tab) return;
+    examWorkflowStageFilter = tab.dataset.stage;
+    $('examStageFilters').querySelectorAll('[data-stage]').forEach(item =>
+        item.classList.toggle('active', item === tab)
+    );
+    $('examStudentList').innerHTML = examRenderMentorHod(examWorkflowRecords,
+        String(currentUser.role || '').toUpperCase(), $('examStatusSummary').textContent.indexOf('Enabled') >= 0);
+});
+$('examStudentList').addEventListener('change', event => {
+    const input = event.target.closest('[data-exam-field]');
+    if (input) return saveExamChange('setExamFacultyStatus', {
+        sem: $('examSemSelect').value,
+        enrollment: input.dataset.examEnrollment,
+        subjectCode: input.dataset.examCode,
+        field: input.dataset.examField,
+        value: input.checked
+    });
+});
+$('examStudentList').addEventListener('click', event => {
+    const button = event.target.closest('.exam-form-action');
+    if (!button) return;
+    event.preventDefault();
+    const action = button.dataset.action === 'hod' ? 'forwardExamFormHod' : 'lockExamForm';
+    saveExamChange(action, {
+        sem: $('examSemSelect').value,
+        enrollment: button.dataset.enrollment
+    }, button);
+});
+$('examSemesterToggles').addEventListener('change', event => {
+    const input = event.target.closest('[data-exam-sem-toggle]');
+    if (!input) return;
+    saveExamChange('setExamSemester', { sem: input.dataset.examSemToggle, enabled: input.checked }, input);
+});
+
+const examWorkflowHideViews = hideAllViews;
+hideAllViews = function () {
+    examWorkflowHideViews();
+    $('examWorkflowPanel').classList.add('hidden');
+};
+const examWorkflowApplyBoot = applyBoot;
+applyBoot = function (boot, role) {
+    examWorkflowApplyBoot(boot, role);
+    role = String(role || getUserRole(currentUser)).toUpperCase();
+    const student = role === 'STUDENT';
+    $('btnStudentExam').classList.toggle('hidden', !student);
+    $('btnExamWorkflow').classList.toggle('hidden', student || !['FACULTY', 'HOD', 'ADMIN'].includes(role));
+};
+window.showExamWorkflow = showExamWorkflow;
+window.downloadExamCsv = downloadExamCsv;
+trackPortalNavigation('showExamWorkflow', () => ({ screen: 'dashboard', view: 'exam-form' }));
 
 </script>
 </body>

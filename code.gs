@@ -30,10 +30,16 @@ const SHEET_NAMES = {
   COURSE_PROGRESS: 'Course_Progress',
   COURSE_COMPLETIONS: 'Course_Completions',
   COURSE_CONTENT: 'Course_Content',
-  COURSES: 'Courses'
+  COURSES: 'Courses',
+  EXAM_FORM_CONFIG: 'EXAM_FORM_CONFIG',
+  EXAM_FORM_STATUS: 'EXAM_FORM_STATUS'
 };
 
 const MENTOR_HEADERS_ = ['Sem', 'Name', 'Role', 'Email', 'Phone', 'Cabin', 'Photo_URL'];
+const EXAM_FORM_HEADERS_ = ['Timestamp', 'Semester', 'EnrollmentNo', 'StudentName', 'SubjectCode',
+  'SubjectName', 'FacultyName', 'FacultyEmail', 'AssignmentDone', 'QuizDone', 'PracticalDone', 'FacultyForwarded',
+  'FacultyBy', 'MentorLocked', 'MentorBy', 'HodForwarded', 'HodBy', 'CurrentStage'];
+const EXAM_FORM_CONFIG_HEADERS_ = ['Timestamp', 'Semester', 'Enabled', 'UpdatedBy'];
 
 const RICH_LINK_SHEETS_ = [
   'Subject_Data',
@@ -1493,7 +1499,312 @@ function shareProfileFileWithReviewers_(file, semester, ownerEmail) {
     .forEach(email => file.addViewer(email));
 }
 
+function examFormSem_(value) {
+  const sem = normSemester_(value);
+  if (!/^[1-8]$/.test(sem)) throw new Error('Select a semester from 1 to 8.');
+  return sem;
+}
+
+function examFormIdentity_(value) {
+  return normIdentity_(value);
+}
+
+function examFormStage_(records) {
+  if (records.length && records.every(row => parseBool_(row.HodForwarded))) return 'Completed';
+  if (records.length && records.every(row => parseBool_(row.MentorLocked))) return 'Ready for HOD';
+  if (records.length && records.every(row => parseBool_(row.FacultyForwarded))) return 'Ready for Mentor';
+  return 'Waiting for Faculty';
+}
+
+function examFormSubjects_(sem) {
+  const all = readRows_(SHEET_NAMES.ASSIGN_SUBJECTS).concat(readRows_(SHEET_NAMES.ASSIGN_SUB))
+    .concat(readRows_(SHEET_NAMES.SUBJECTS));
+  const seen = {};
+  return all.map(formatSubject_).filter(subject => {
+    const code = String(subject.code || '').trim().toUpperCase();
+    if (!code || normSemester_(subject.sem) !== sem) return false;
+    const key = examFormIdentity_(code);
+    if (seen[key]) return false;
+    seen[key] = true;
+    return true;
+  });
+}
+
+function examFormStudents_(sem) {
+  const sheets = [SHEET_NAMES.STUDENTS_DB, SHEET_NAMES.STUDENT_PROFILE, SHEET_NAMES.USERS];
+  const seen = {};
+  const students = [];
+  sheets.forEach(sheetName => {
+    readRows_(sheetName).forEach(row => {
+      const role = val_(row, ['role', 'userrole', 'accountrole', 'usertype']).toUpperCase();
+      const enrollment = val_(row, ['enrollment', 'enrollmentno', 'enrollmentnumber', 'enroll',
+        'rollno', 'rollnumber', 'studentid', 'studentnumber', 'loginid', 'id']);
+      const rowSem = normSemester_(val_(row, ['semester', 'sem', 'semesterno']));
+      if (!enrollment || (role && role !== 'STUDENT') || rowSem !== sem) return;
+      const key = examFormIdentity_(enrollment);
+      if (seen[key]) return;
+      seen[key] = true;
+      students.push({
+        enrollment: enrollment,
+        name: val_(row, ['name', 'fullname', 'studentname']) || enrollment,
+        sem: sem
+      });
+    });
+  });
+  return students;
+}
+
+function examFormConfig_() {
+  const rows = readRows_(SHEET_NAMES.EXAM_FORM_CONFIG, EXAM_FORM_CONFIG_HEADERS_);
+  const config = {};
+  rows.forEach(row => {
+    const sem = normSemester_(val_(row, ['semester', 'sem']));
+    if (/^[1-8]$/.test(sem)) config[sem] = parseBool_(val_(row, ['enabled']));
+  });
+  return config;
+}
+
+function examFormEnsureRows_(sem) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const subjects = examFormSubjects_(sem);
+    const students = examFormStudents_(sem);
+    const sheet = getSheetSafe_(SHEET_NAMES.EXAM_FORM_STATUS, EXAM_FORM_HEADERS_);
+    const saved = readRows_(SHEET_NAMES.EXAM_FORM_STATUS, EXAM_FORM_HEADERS_);
+    const existing = {};
+    saved.forEach(row => {
+      existing[examFormIdentity_(val_(row, ['enrollmentno', 'enrollment'])) + '|' +
+        examFormIdentity_(val_(row, ['subjectcode']))] = true;
+    });
+    const missing = [];
+    students.forEach(student => subjects.forEach(subject => {
+      const key = examFormIdentity_(student.enrollment) + '|' + examFormIdentity_(subject.code);
+      if (existing[key]) return;
+      existing[key] = true;
+      missing.push({
+        Timestamp: Utilities.formatDate(new Date(), 'Asia/Kolkata', 'M/d/yyyy HH:mm:ss'),
+        Semester: sem,
+        EnrollmentNo: student.enrollment,
+        StudentName: student.name,
+        SubjectCode: subject.code,
+        SubjectName: subject.name,
+        FacultyName: subject.facultyName || '',
+        FacultyEmail: subject.facultyEmail || '',
+        AssignmentDone: false,
+        QuizDone: false,
+        PracticalDone: false,
+        FacultyForwarded: false,
+        FacultyBy: '',
+        MentorLocked: false,
+        MentorBy: '',
+        HodForwarded: false,
+        HodBy: '',
+        CurrentStage: 'Waiting for Faculty'
+      });
+    }));
+    if (!missing.length) return;
+    let lastColumn = sheet.getLastColumn();
+    if (!lastColumn) {
+      sheet.getRange(1, 1, 1, EXAM_FORM_HEADERS_.length).setValues([EXAM_FORM_HEADERS_]);
+      lastColumn = EXAM_FORM_HEADERS_.length;
+    }
+    let headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+      .map(value => String(value || '').trim());
+    EXAM_FORM_HEADERS_.forEach(header => {
+      if (headers.some(existingHeader => headerKey_(existingHeader) === headerKey_(header))) return;
+      lastColumn++;
+      sheet.getRange(1, lastColumn).setValue(header);
+      headers.push(header);
+    });
+    const values = missing.map(record => headers.map(header => {
+      const key = headerKey_(header);
+      const field = Object.keys(record).find(name => headerKey_(name) === key);
+      return field ? record[field] : '';
+    }));
+    sheet.getRange(sheet.getLastRow() + 1, 1, values.length, lastColumn).setValues(values);
+    invalidateSheetCache_(SHEET_NAMES.EXAM_FORM_STATUS);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function examFormAssignmentForSession_(session, sem, code) {
+  if (!session || sessionRole_(session) !== 'FACULTY') return false;
+  const email = examFormIdentity_(session.email);
+  const ids = [session.loginId, session.id].map(examFormIdentity_).filter(Boolean);
+  return examFormSubjects_(sem).some(subject =>
+    examFormIdentity_(subject.code) === examFormIdentity_(code) &&
+    ((email && email === examFormIdentity_(subject.facultyEmail)) ||
+      ids.indexOf(examFormIdentity_(subject.facultyId)) >= 0)
+  );
+}
+
+function examFormCanMentor_(session, sem) {
+  return sessionRole_(session) === 'FACULTY' &&
+    mentorSemestersForSession_(session).indexOf(sem) >= 0;
+}
+
+function examFormCurrentRows_(sem) {
+  const subjects = examFormSubjects_(sem);
+  const students = examFormStudents_(sem);
+  const saved = readRows_(SHEET_NAMES.EXAM_FORM_STATUS, EXAM_FORM_HEADERS_);
+  const byKey = {};
+  saved.forEach(row => {
+    if (normSemester_(val_(row, ['semester'])) !== sem) return;
+    byKey[examFormIdentity_(val_(row, ['enrollmentno', 'enrollment'])) + '|' +
+      examFormIdentity_(val_(row, ['subjectcode']))] = row;
+  });
+  const records = [];
+  students.forEach(student => subjects.forEach(subject => {
+    const key = examFormIdentity_(student.enrollment) + '|' + examFormIdentity_(subject.code);
+    const existing = byKey[key] || {};
+    records.push(Object.assign({}, existing, {
+      Semester: sem,
+      EnrollmentNo: student.enrollment,
+      StudentName: student.name,
+      SubjectCode: subject.code,
+      SubjectName: subject.name,
+      FacultyName: subject.facultyName || '',
+      FacultyEmail: subject.facultyEmail || '',
+      AssignmentDone: parseBool_(existing.AssignmentDone),
+      QuizDone: parseBool_(existing.QuizDone),
+      PracticalDone: parseBool_(existing.PracticalDone),
+      FacultyForwarded: parseBool_(existing.FacultyForwarded),
+      FacultyBy: val_(existing, ['facultyby']),
+      MentorLocked: parseBool_(existing.MentorLocked),
+      MentorBy: val_(existing, ['mentorby']),
+      HodForwarded: parseBool_(existing.HodForwarded),
+      HodBy: val_(existing, ['hodby'])
+    }));
+  }));
+  return records;
+}
+
+function examFormSaveRecord_(record) {
+  const saved = Object.assign({}, record, {
+    Timestamp: Utilities.formatDate(new Date(), 'Asia/Kolkata', 'M/d/yyyy HH:mm:ss'),
+    CurrentStage: record.CurrentStage || examFormStage_([record])
+  });
+  upsertRow_(SHEET_NAMES.EXAM_FORM_STATUS, EXAM_FORM_HEADERS_, saved, row =>
+    normSemester_(val_(row, ['semester'])) === normSemester_(saved.Semester) &&
+    examFormIdentity_(val_(row, ['enrollmentno', 'enrollment'])) === examFormIdentity_(saved.EnrollmentNo) &&
+    examFormIdentity_(val_(row, ['subjectcode'])) === examFormIdentity_(saved.SubjectCode)
+  );
+  return saved;
+}
+
+function getExamFormStatus_(p, session) {
+  if (!session) throw new Error('Please log in to view exam form status.');
+  const role = sessionRole_(session);
+  let sem = examFormSem_(val_(p, ['sem', 'semester']) ||
+    (role === 'STUDENT' ? val_(findStudentDetails_(session.enrollment || session.loginId || session.id, session.name), ['semester', 'sem']) : ''));
+  examFormEnsureRows_(sem);
+  if (role === 'STUDENT') {
+    const ownEnrollment = examFormIdentity_(session.enrollment || session.loginId || session.id);
+    const profile = findStudentDetails_(session.enrollment || session.loginId || session.id, session.name);
+    sem = examFormSem_(val_(profile, ['semester', 'sem']) || sem);
+    const records = examFormCurrentRows_(sem).filter(row => examFormIdentity_(row.EnrollmentNo) === ownEnrollment);
+    return { semester: sem, enabled: examFormConfig_()[sem] === true, records: records, stage: examFormStage_(records) };
+  }
+  if (isHodAdminSession_(session)) {
+    const records = examFormCurrentRows_(sem);
+    return { semester: sem, enabled: examFormConfig_()[sem] === true, config: examFormConfig_(), records: records };
+  }
+  if (role !== 'FACULTY') throw new Error('You are not allowed to view exam form status.');
+  if (examFormCanMentor_(session, sem)) {
+    const records = examFormCurrentRows_(sem);
+    const assignedSubjectCodes = examFormSubjects_(sem).filter(subject =>
+      examFormAssignmentForSession_(session, sem, subject.code)
+    ).map(subject => subject.code);
+    return { semester: sem, enabled: examFormConfig_()[sem] === true,
+      assignedSubjectCodes: assignedSubjectCodes, records: records };
+  }
+  const allowedCodes = examFormSubjects_(sem).filter(subject =>
+    examFormAssignmentForSession_(session, sem, subject.code)
+  ).map(subject => examFormIdentity_(subject.code));
+  if (!allowedCodes.length) throw new Error('You are not assigned to a subject in this semester.');
+  const records = examFormCurrentRows_(sem).filter(row =>
+    allowedCodes.indexOf(examFormIdentity_(row.SubjectCode)) >= 0
+  );
+  return { semester: sem, enabled: examFormConfig_()[sem] === true, records: records };
+}
+
+function changeExamForm_(action, p, session) {
+  const sem = examFormSem_(val_(p, ['sem', 'semester']));
+  if (action === 'setExamSemester') {
+    requireHodAdmin_(session);
+    const enabled = parseBool_(val_(p, ['enabled']));
+    const updatedBy = session.name || session.email || session.loginId || '';
+    const now = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'M/d/yyyy HH:mm:ss');
+    upsertRow_(SHEET_NAMES.EXAM_FORM_CONFIG, EXAM_FORM_CONFIG_HEADERS_, {
+      Timestamp: now, Semester: sem, Enabled: enabled, UpdatedBy: updatedBy
+    }, row => normSemester_(val_(row, ['semester', 'sem'])) === sem);
+    return { success: true, status: 'success', enabled: enabled };
+  }
+  const enrollment = String(val_(p, ['enrollmentno', 'enrollment', 'enr']) || '').trim();
+  const code = String(val_(p, ['subjectcode', 'code']) || '').trim().toUpperCase();
+  const rows = examFormCurrentRows_(sem);
+  const studentRows = rows.filter(row => examFormIdentity_(row.EnrollmentNo) === examFormIdentity_(enrollment));
+  if (!studentRows.length || !enrollment) throw new Error('Student or semester subjects were not found.');
+  const config = examFormConfig_();
+  if (action !== 'setExamSemester' && config[sem] !== true) throw new Error('This semester is disabled by the HOD.');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    if (action === 'setExamFacultyStatus') {
+      if (!examFormAssignmentForSession_(session, sem, code)) {
+        throw new Error('You can only update your assigned subjects.');
+      }
+      const record = studentRows.find(row => examFormIdentity_(row.SubjectCode) === examFormIdentity_(code));
+      if (!record) throw new Error('This subject is not assigned for the selected student.');
+      if (record.MentorLocked || record.HodForwarded) throw new Error('This form is locked and can no longer be changed by faculty.');
+      const field = String(val_(p, ['field']) || '').toLowerCase();
+      const value = parseBool_(val_(p, ['value']));
+      if (field === 'forward') {
+        record.FacultyForwarded = value;
+        if (value) record.FacultyBy = session.name || session.email || session.loginId || '';
+      } else if (['assignmentdone', 'quizdone', 'practicaldone'].indexOf(field) >= 0) {
+        record[field === 'assignmentdone' ? 'AssignmentDone' : field === 'quizdone' ? 'QuizDone' : 'PracticalDone'] = value;
+      } else throw new Error('Unknown faculty status field.');
+    } else if (action === 'lockExamForm') {
+      if (!examFormCanMentor_(session, sem)) throw new Error('Only this semester mentor may lock student forms.');
+      if (!studentRows.length || !studentRows.every(row => row.FacultyForwarded)) {
+        throw new Error('All subjects must be forwarded by faculty before mentor locking.');
+      }
+      studentRows.forEach(record => {
+        if (record.HodForwarded) return;
+        record.MentorLocked = true;
+        record.MentorBy = session.name || session.email || session.loginId || '';
+      });
+    } else if (action === 'forwardExamFormHod') {
+      requireHodAdmin_(session);
+      if (!studentRows.length || !studentRows.every(row => row.MentorLocked)) {
+        throw new Error('The mentor must lock this student form before HOD forwarding.');
+      }
+      studentRows.forEach(record => {
+        record.HodForwarded = true;
+        record.HodBy = session.name || session.email || session.loginId || '';
+      });
+    } else throw new Error('Unknown exam form action.');
+    const currentStage = examFormStage_(studentRows);
+    studentRows.forEach(record => {
+      record.CurrentStage = currentStage;
+      examFormSaveRecord_(record);
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  return { success: true, status: 'success', message: 'Exam form status saved.' };
+}
+
 function dispatchAction_(action, p, session) {
+  if (action === 'getExamFormStatus') return getExamFormStatus_(p || {}, session);
+  if (action === 'setExamFacultyStatus' || action === 'lockExamForm' ||
+      action === 'forwardExamFormHod' || action === 'setExamSemester') {
+    return changeExamForm_(action, p || {}, session);
+  }
   if (action === 'logout') {
     const requestToken = String(val_(p, ['token']) || '').trim();
     if (requestToken) {

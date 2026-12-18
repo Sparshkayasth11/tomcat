@@ -4239,6 +4239,56 @@ html[data-portal-theme="dark"] #studentListPanel .academic-calendar-today {
   color: #bfdbfe;
 }
 
+.exam-stage-tab {
+  border: 1px solid #cbd5e1;
+  border-radius: 9999px;
+  padding: 0.4rem 0.75rem;
+  background: #fff;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.exam-stage-tab.active {
+  border-color: #2563eb;
+  background: #2563eb;
+  color: #fff;
+}
+
+.exam-status-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  padding: 1rem;
+}
+
+.exam-status-subject {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) repeat(3, minmax(5rem, auto));
+  gap: 0.5rem;
+  align-items: center;
+  border-top: 1px solid #e2e8f0;
+  padding: 0.65rem 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 640px) {
+  .exam-status-subject {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-status-card,
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-stage-tab:not(.active) {
+  border-color: #334155;
+  background: #17263b;
+  color: #e2e8f0;
+}
+
+html[data-portal-theme="dark"] #examWorkflowPanel .exam-status-subject {
+  border-color: #334155;
+}
+
 /* ---------- Compact Study Materials student portal ---------- */
 .home-study-section {
   width: min(100% - 2rem, 1120px);

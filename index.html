@@ -251,12 +251,14 @@
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 mt-4">View Records</h3>
                         <button onclick="showStaffSubjects()" class="nav-btn" id="btnStaffSubs"><i class="fas fa-book w-6"></i> <span id="staffSubLabel">My Subjects</span></button>
                         <button onclick="showFdpr()" class="nav-btn" id="btnFdpr"><i class="fas fa-clipboard-list w-6"></i> <span id="fdprLabel">My FDPR</span></button>
+                        <button onclick="showExamWorkflow()" class="nav-btn" id="btnExamWorkflow"><i class="fas fa-file-signature w-6"></i> Exam Form Forward</button>
 <button onclick="showStaffProfiles()" class="nav-btn hidden" id="btnStaffProf"><i class="fas fa-address-card w-6"></i> Student Profiles <span id="pfBadge" class="hidden ml-1 text-[10px] bg-red-500 text-white rounded-full px-2 py-0.5"></span></button>
                     </div>
 
                     <div id="studentNav" class="hidden">
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Performance Dashboard</h3>
                         <button onclick="showStudentPerformance()" class="nav-btn active" id="btnPerf"><i class="fas fa-chart-line w-6"></i> My Performance</button>
+                        <button onclick="showExamWorkflow()" class="nav-btn" id="btnStudentExam"><i class="fas fa-file-signature w-6"></i> Exam Form Status</button>
 <button onclick="showMyProfile()" class="nav-btn" id="btnMyProf"><i class="fas fa-id-card w-6"></i> My Profile</button>
                         <button onclick="showMyCourses()" class="nav-btn" id="btnMyCourses"><i class="fas fa-graduation-cap w-6"></i> My Courses <span id="courseCount" class="hidden ml-1 text-[10px] bg-blue-600 text-white rounded-full px-2 py-0.5"></span></button>
                         <h3 class="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2 mt-4">General Info</h3>
@@ -490,6 +492,29 @@
     <div id="pfReq" class="space-y-3 mb-8"></div>
     <div id="pfView"></div>
 </div>
+                <div id="examWorkflowPanel" class="hidden min-w-0 max-w-full">
+                    <div class="flex flex-col md:flex-row md:items-center gap-3 mb-5">
+                        <p id="examWorkflowHelp" class="text-sm text-gray-600 flex-1"></p>
+                        <select id="examSemSelect" class="p-2 border rounded bg-gray-50 font-semibold md:w-48" aria-label="Semester"></select>
+                        <select id="examSubjectSelect" class="hidden p-2 border rounded bg-gray-50 font-semibold md:w-64" aria-label="Assigned subject"></select>
+                        <button type="button" onclick="showExamWorkflow(true)" class="bg-blue-600 text-white px-4 py-2 rounded font-bold"><i class="fas fa-sync-alt mr-1"></i> Refresh</button>
+                    </div>
+                    <div id="examSemesterConfig" class="hidden rounded-lg border border-purple-200 bg-purple-50 p-4 mb-5">
+                        <h3 class="font-bold text-purple-900 mb-3">Semester activation</h3>
+                        <div id="examSemesterToggles" class="flex flex-wrap gap-3"></div>
+                    </div>
+                    <div id="examStageFilters" class="hidden flex flex-wrap gap-2 mb-4" role="tablist" aria-label="Exam form stage filter">
+                        <button type="button" class="exam-stage-tab active" data-stage="All / Overall">All / Overall</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Waiting for Faculty">Waiting for Faculty</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Ready for Mentor">Ready for Mentor</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Ready for HOD">Ready for HOD</button>
+                        <button type="button" class="exam-stage-tab" data-stage="Completed">Forwarded by HOD</button>
+                    </div>
+                    <div id="examStatusSummary" class="text-sm text-gray-500 mb-3"></div>
+                    <button id="examExportButton" type="button" onclick="downloadExamCsv()" class="hidden mb-4 rounded bg-emerald-600 px-4 py-2 text-sm font-bold text-white"><i class="fas fa-file-download mr-1"></i> Download Excel / CSV</button>
+                    <div id="examStudentList" class="space-y-3"></div>
+                    <div id="examStudentStatus" class="hidden"></div>
+                </div>
             </div>
         </div>
     </div>
